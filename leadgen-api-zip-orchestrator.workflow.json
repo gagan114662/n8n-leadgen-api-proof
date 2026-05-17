@@ -1,0 +1,25 @@
+{
+  "name": "OP-034 Leadgen API ZIP Orchestrator",
+  "nodes": [
+    {"parameters": {"path": "op-034-leadgen-package", "responseMode": "responseNode"}, "id": "webhook", "name": "Webhook - Leadgen Package Request", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0]},
+    {"parameters": {"jsCode": "return items.map(item => { const body = item.json || {}; const assets = Array.isArray(body.assets) ? body.assets : []; return { json: { op: 'OP-034', request_id: body.request_id || 'demo-request', lead_sources: body.lead_sources || ['linkedin','stepstone','indeed'], email_goal: body.email_goal || '', html: body.html || '<html><body>demo</body></html>', metadata: body.metadata || {}, assets, has_apify_source: JSON.stringify(body).toLowerCase().includes('apify'), raw: body } }; });"}, "id": "normalize", "name": "Normalize Leadgen Request", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0]},
+    {"parameters": {"jsCode": "const required = ['html','metadata']; const missing = required.filter(key => !$json[key]); const assetWarnings = ($json.assets || []).filter(asset => !asset.name || !asset.content_base64).map(asset => asset.name || 'unnamed_asset'); return [{ json: { ...$json, missing, assetWarnings, package_ready: missing.length === 0 && assetWarnings.length === 0 } }];"}, "id": "validate", "name": "Validate ZIP Inputs", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [440, 0]},
+    {"parameters": {"conditions": {"boolean": [{"value1": "={{ $json.package_ready }}", "value2": true}]}}, "id": "gate", "name": "IF Package Ready", "type": "n8n-nodes-base.if", "typeVersion": 2, "position": [660, 0]},
+    {"parameters": {"jsCode": "const manifest = { request_id: $json.request_id, sources: $json.lead_sources, files: ['index.html','metadata.json', ...($json.assets || []).map(a => 'assets/' + a.name)], upload_mode: 'base64_zip_to_api', error_policy: 'retryable_upload_with_manifest_log' }; return [{ json: { ...$json, dry_run_only: true, zip_manifest: manifest, api_payload: { request_id: $json.request_id, zip_base64: 'DRY_RUN_BASE64_ZIP_PLACEHOLDER', manifest } } }];"}, "id": "package", "name": "Build ZIP Upload Payload", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [880, -100]},
+    {"parameters": {"jsCode": "return [{ json: { ...$json, dry_run_only: true, blocked: true, reason: 'ZIP package inputs incomplete', missing: $json.missing, assetWarnings: $json.assetWarnings } }];"}, "id": "blocked", "name": "Block Incomplete Package", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [880, 120]},
+    {"parameters": {"jsCode": "return items.map(item => ({ json: { op: 'OP-034', status: item.json.package_ready ? 'ready_for_api_integration_review' : 'blocked_before_api_upload', request_id: item.json.request_id, dry_run_only: true, has_apify_source: item.json.has_apify_source, zip_manifest: item.json.zip_manifest || null, api_payload: item.json.api_payload || null, missing: item.json.missing || [], assetWarnings: item.json.assetWarnings || [], next_step: item.json.package_ready ? 'Review manifest, then connect buyer API endpoint after paid approval.' : 'Fix missing package inputs before API upload.' } }));"}, "id": "summary", "name": "Summarize Leadgen Package", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1100, 0]},
+    {"parameters": {"respondWith": "json", "responseBody": "={{ $json }}"}, "id": "respond", "name": "Respond With Package Plan", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [1320, 0]}
+  ],
+  "connections": {
+    "Webhook - Leadgen Package Request": {"main": [[{"node": "Normalize Leadgen Request", "type": "main", "index": 0}]]},
+    "Normalize Leadgen Request": {"main": [[{"node": "Validate ZIP Inputs", "type": "main", "index": 0}]]},
+    "Validate ZIP Inputs": {"main": [[{"node": "IF Package Ready", "type": "main", "index": 0}]]},
+    "IF Package Ready": {"main": [[{"node": "Build ZIP Upload Payload", "type": "main", "index": 0}], [{"node": "Block Incomplete Package", "type": "main", "index": 0}]]},
+    "Build ZIP Upload Payload": {"main": [[{"node": "Summarize Leadgen Package", "type": "main", "index": 0}]]},
+    "Block Incomplete Package": {"main": [[{"node": "Summarize Leadgen Package", "type": "main", "index": 0}]]},
+    "Summarize Leadgen Package": {"main": [[{"node": "Respond With Package Plan", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": [{"name": "ipop-proof"}, {"name": "op-034"}]
+}
+

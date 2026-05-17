@@ -1,0 +1,9 @@
+{
+  "name": "n8n-leadgen-api-proof",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate": "node scripts/validate-proof.mjs"
+  }
+}
+
